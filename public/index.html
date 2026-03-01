@@ -5,155 +5,814 @@
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Antigravity Shit-Chat</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Gravity on the Go</title>
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
         }
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #1a1a1a !important;
+            background: #111 !important;
             color: #fff !important;
             height: 100vh;
-            /* Fallback */
             height: 100dvh;
-            /* Dynamic constraint */
             display: flex;
             flex-direction: column;
             overflow: hidden;
             margin: 0 !important;
         }
 
-        /* Cascade Selector / Header */
+        /* ── Status Bar ─────────────────────────────────────── */
+        .status-bar {
+            background: #1a1a1a;
+            border-bottom: 1px solid #2a2a2a;
+            padding: 6px 14px;
+            padding-top: calc(6px + env(safe-area-inset-top));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            color: #888;
+            flex-shrink: 0;
+            min-height: 40px;
+        }
+
+        .status-bar-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+            font-size: 13px;
+            color: #eee;
+            letter-spacing: -0.2px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #3a3a3a;
+            flex-shrink: 0;
+            transition: background 0.4s;
+        }
+
+        .status-dot.live {
+            background: #22c55e;
+            box-shadow: 0 0 6px #22c55e88;
+        }
+
+        .status-dot.searching {
+            background: #f59e0b;
+        }
+
+        .status-dot.offline {
+            background: #ef4444;
+        }
+
+        .status-bar-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-time {
+            font-size: 11px;
+            color: #555;
+            font-family: 'SF Mono', 'Menlo', monospace;
+            white-space: nowrap;
+        }
+
+        /* ── Launcher Toggle Button ─────────────────────────── */
+        .launcher-toggle {
+            background: #252525;
+            border: 1px solid #333;
+            color: #ccc;
+            border-radius: 8px;
+            padding: 4px 10px;
+            font-size: 13px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: background 0.15s, border-color 0.15s;
+            user-select: none;
+            -webkit-appearance: none;
+        }
+
+        .launcher-toggle:active,
+        .launcher-toggle.open {
+            background: #2a3a54;
+            border-color: #3b82f6;
+            color: #fff;
+        }
+
+        .launcher-toggle .chevron {
+            font-size: 10px;
+            transition: transform 0.25s;
+            display: inline-block;
+        }
+
+        .launcher-toggle.open .chevron {
+            transform: rotate(180deg);
+        }
+
+        /* ── App Launcher Drawer ────────────────────────────── */
+        .launcher-drawer {
+            background: #161616;
+            border-bottom: 1px solid #2a2a2a;
+            overflow: hidden;
+            max-height: 0;
+            transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            flex-shrink: 0;
+        }
+
+        .launcher-drawer.open {
+            max-height: 160px;
+        }
+
+        .launcher-inner {
+            padding: 12px 10px;
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+
+        .launcher-inner::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* ── App Card ───────────────────────────────────────── */
+        .app-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 12px;
+            background: #1f1f1f;
+            border: 1px solid #2e2e2e;
+            border-radius: 14px;
+            cursor: pointer;
+            min-width: 90px;
+            flex-shrink: 0;
+            transition: background 0.15s, border-color 0.15s, transform 0.1s;
+            position: relative;
+            user-select: none;
+        }
+
+        .app-card:active {
+            transform: scale(0.95);
+            background: #252525;
+        }
+
+        .app-card.launching {
+            border-color: #f59e0b;
+            background: #1c1a10;
+        }
+
+        .app-card.running {
+            border-color: #22c55e44;
+        }
+
+        .app-card .app-icon {
+            font-size: 26px;
+            line-height: 1;
+            position: relative;
+        }
+
+        .app-card .app-name {
+            font-size: 11px;
+            color: #aaa;
+            text-align: center;
+            line-height: 1.3;
+            max-width: 80px;
+            white-space: normal;
+            word-break: break-word;
+        }
+
+        .app-card.running .app-name {
+            color: #ccc;
+        }
+
+        /* Running indicator */
+        .running-dot {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #333;
+            transition: background 0.4s, box-shadow 0.4s;
+        }
+
+        .running-dot.on {
+            background: #22c55e;
+            box-shadow: 0 0 5px #22c55e88;
+        }
+
+        .running-dot.launching {
+            background: #f59e0b;
+            animation: pulse-dot 1s infinite;
+        }
+
+        @keyframes pulse-dot {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        /* ── Cascade Tabs ───────────────────────────────────── */
         .headers-container {
-            background: #2a2a2a !important;
-            border-bottom: 1px solid #3a3a3a !important;
+            background: #1a1a1a !important;
+            border-bottom: 1px solid #2a2a2a !important;
             position: relative;
             z-index: 100;
             display: flex;
             overflow-x: auto;
             white-space: nowrap;
             -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            flex-shrink: 0;
+        }
+
+        .headers-container::-webkit-scrollbar {
+            display: none;
         }
 
         .cascade-tab {
-            padding: 12px 16px;
+            padding: 0 18px;
+            height: 44px;
             cursor: pointer;
-            border-right: 1px solid #3a3a3a;
-            opacity: 0.6;
+            border-right: 1px solid #2a2a2a;
+            opacity: 0.55;
             transition: all 0.2s;
             font-size: 14px;
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            gap: 6px;
+            gap: 7px;
+            user-select: none;
         }
 
         .cascade-tab.active {
             opacity: 1;
-            background: #333;
+            background: #222;
             border-bottom: 2px solid #3b82f6;
         }
 
         .cascade-tab .status {
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
-            background: #666;
+            background: #444;
+            flex-shrink: 0;
         }
 
         .cascade-tab.active-window .status {
             background: #4ade80;
         }
 
-        /* Green if optimized/active window */
-
+        /* ── Chat Viewer ────────────────────────────────────── */
         .chat-container {
             flex: 1;
             overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-y: contain;
             position: relative;
         }
 
         .chat-content {
             padding: 16px;
             min-height: 100%;
+            font-size: 15px;
+            line-height: 1.6;
         }
 
+        /* ── Input Bar ──────────────────────────────────────── */
         .input-section {
-            background: #2a2a2a !important;
-            padding: 12px;
-            /* Account for mobile safe areas */
-            padding-bottom: calc(12px + env(safe-area-inset-bottom));
-            border-top: 1px solid #3a3a3a !important;
+            background: #1a1a1a !important;
+            padding: 10px 12px;
+            padding-bottom: calc(10px + env(safe-area-inset-bottom));
+            border-top: 1px solid #2a2a2a !important;
             position: relative;
             z-index: 1000;
-            /* Increased z-index */
             display: flex;
             gap: 8px;
+            align-items: flex-end;
+            flex-shrink: 0;
         }
 
         textarea {
             flex: 1;
-            background: #1a1a1a;
-            border: 1px solid #3a3a3a;
+            background: #252525;
+            border: 1px solid #333;
             color: white;
-            padding: 8px;
-            border-radius: 6px;
+            padding: 10px 12px;
+            border-radius: 10px;
             resize: none;
-            height: 40px;
+            font-size: 16px;
+            font-family: inherit;
+            line-height: 1.4;
+            height: 44px;
+            max-height: 120px;
+            overflow-y: auto;
+            transition: border-color 0.2s;
+            -webkit-appearance: none;
+            appearance: none;
         }
 
-        button {
-            padding: 0 20px;
+        textarea:focus {
+            outline: none;
+            border-color: #3b82f6;
+        }
+
+        button#sendBtn {
+            height: 44px;
+            min-width: 64px;
+            padding: 0 18px;
             background: #3b82f6;
             border: none;
             color: white;
-            border-radius: 6px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s;
+            -webkit-appearance: none;
+            appearance: none;
+            flex-shrink: 0;
+        }
+
+        button#sendBtn:active {
+            background: #2563eb;
+            transform: scale(0.96);
+        }
+
+        /* ── Toast Notifications ─────────────────────────────── */
+        #toastContainer {
+            position: fixed;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .toast {
+            background: #1f1f1f;
+            border: 1px solid #333;
+            color: #eee;
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            animation: toast-in 0.25s ease forwards;
+            white-space: nowrap;
+        }
+
+        .toast.success {
+            border-color: #22c55e55;
+            background: #0f1f15;
+        }
+
+        @keyframes toast-in {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes toast-out {
+            from {
+                opacity: 1;
+            }
+
+            to {
+                opacity: 0;
+                transform: translateY(-6px);
+            }
+        }
+
+        /* ── Loading / Empty States ─────────────────────────── */
+        .state-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            height: 100%;
+            color: #555;
+            text-align: center;
+            padding: 32px;
+        }
+
+        .state-screen .icon {
+            font-size: 40px;
+        }
+
+        .state-screen .label {
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        .state-screen .sub {
+            font-size: 13px;
+            color: #444;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.4;
+            }
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+    </style>
+    <!-- VS Code layout CSS injected here by JS (needed for element sizing) -->
+    <style id="cascade-style"></style>
+    <!-- Dark-mode color overrides — placed AFTER cascade-style so they always win the cascade -->
+    <style>
+        /* conversation overrides */
+        #conversation,
+        #conversation * {
+            color: #e5e7eb !important;
+        }
+
+        #conversation {
+            background: transparent !important;
+        }
+
+        #conversation a {
+            color: #60a5fa !important;
+        }
+
+        #conversation code,
+        #conversation pre {
+            background: #1e1e2e !important;
+            color: #cdd6f4 !important;
+            font-family: 'Menlo', 'SF Mono', monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        #conversation strong,
+        #conversation b {
+            color: #f3f4f6 !important;
             font-weight: 600;
         }
 
-        .loading {
-            text-align: center;
-            color: #666;
-            margin-top: 50px;
+        #conversation h1,
+        #conversation h2,
+        #conversation h3 {
+            color: #f3f4f6 !important;
         }
-    </style>
-    <style id="cascade-style">
-        /* Dynamic styles will be injected here */
+
+        #conversation blockquote {
+            border-left: 3px solid #3b82f6;
+            padding-left: 12px;
+            color: #9ca3af !important;
+        }
+
+        /* Cap feedback icon buttons (thumbs up/down etc.) */
+        #conversation button {
+            max-width: 120px !important;
+            overflow: hidden;
+        }
+
+        #conversation button svg {
+            width: 16px !important;
+            height: 16px !important;
+        }
+
+        /* Workspace cards in Chats drawer */
+        .workspace-card {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 10px 12px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background .15s;
+            box-sizing: border-box;
+        }
+
+        .workspace-card:active {
+            background: rgba(59, 130, 246, 0.15);
+        }
+
+        .workspace-icon {
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .workspace-info {
+            min-width: 0;
+        }
+
+        .workspace-name {
+            font-size: 13px;
+            font-weight: 600;
+            color: #e5e7eb;
+        }
+
+        .workspace-path {
+            font-size: 11px;
+            color: #6b7280;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
     </style>
 </head>
 
 <body>
 
-    <div class="headers-container" id="tabsContainer">
-        <!-- Tabs injected here -->
-        <div class="cascade-tab">Loading...</div>
-    </div>
-
-    <div class="chat-container" id="chatContainer">
-        <div class="chat-content" id="chatContent">
-            <div class="loading">Waiting for connection...</div>
+    <!-- Status bar: connection health + launcher toggle -->
+    <div class="status-bar">
+        <div class="status-bar-left">
+            <div class="status-dot searching" id="statusDot"></div>
+            <span id="statusLabel">Connecting…</span>
+        </div>
+        <div class="status-bar-right">
+            <span class="status-time" id="statusUrl"></span>
+            <button class="launcher-toggle" id="copyLinkBtn" aria-label="Copy mobile URL"
+                title="Copy mobile URL to clipboard">
+                📱 Copy Link
+            </button>
+            <button class="launcher-toggle" id="chatsToggle" aria-label="Conversation Switcher">
+                💬 Chats <span class="chevron">▼</span>
+            </button>
+            <button class="launcher-toggle" id="launcherToggle" aria-label="App Launcher">
+                Apps <span class="chevron">▼</span>
+            </button>
         </div>
     </div>
 
+    <!-- Chats Drawer -->
+    <div class="launcher-drawer" id="chatsDrawer">
+        <div style="padding:10px 14px 6px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span style="font-size:12px; color:#888; font-weight:600; letter-spacing:.04em;">WORKSPACES</span>
+            <button id="newConversationBtn" style="
+                background:#3b82f6; color:#fff; border:none; border-radius:8px;
+                padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer;
+            ">➕ New Chat</button>
+        </div>
+        <div class="launcher-inner" id="chatsInner"
+            style="gap:8px; padding:6px 14px 12px; flex-wrap:wrap; justify-content:flex-start;">
+            <div style="color:#666; font-size:13px; padding:8px 0;">Loading workspaces…</div>
+        </div>
+    </div>
+
+    <!-- App Launcher Drawer -->
+    <div class="launcher-drawer" id="launcherDrawer">
+        <div class="launcher-inner" id="launcherInner">
+            <!-- App cards injected by JS -->
+        </div>
+    </div>
+
+    <!-- Cascade tabs (scrollable) -->
+    <div class="headers-container" id="tabsContainer">
+        <div class="cascade-tab pulse">Loading…</div>
+    </div>
+
+    <!-- Chat mirror -->
+    <div class="chat-container" id="chatContainer">
+        <div class="chat-content" id="chatContent">
+            <div class="state-screen">
+                <div class="icon pulse">📡</div>
+                <div class="label">Waiting for Antigravity…</div>
+                <div class="sub">Make sure Gravity on the Go is running on your Mac.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message input -->
     <div class="input-section">
-        <textarea id="messageInput" placeholder="Type a message..."></textarea>
+        <textarea id="messageInput" placeholder="Message Antigravity…" rows="1"></textarea>
         <button id="sendBtn">Send</button>
     </div>
 
+    <!-- Toast container -->
+    <div id="toastContainer"></div>
+
     <script>
+        // ── DOM refs ──────────────────────────────────────────
         const tabsContainer = document.getElementById('tabsContainer');
         const chatContent = document.getElementById('chatContent');
         const chatContainer = document.getElementById('chatContainer');
+        const statusDot = document.getElementById('statusDot');
+        const statusLabel = document.getElementById('statusLabel');
+        const statusUrl = document.getElementById('statusUrl');
+        const messageInput = document.getElementById('messageInput');
+        const launcherToggle = document.getElementById('launcherToggle');
+        const launcherDrawer = document.getElementById('launcherDrawer');
+        const launcherInner = document.getElementById('launcherInner');
+        const toastContainer = document.getElementById('toastContainer');
 
         let cascades = [];
         let currentCascadeId = null;
         let ws = null;
+        let reconnectTimer = null;
+        let statusPollTimer = null;
 
+        // ── Toast ─────────────────────────────────────────────
+        function showToast(msg, type = '', duration = 3000) {
+            const el = document.createElement('div');
+            el.className = `toast ${type}`;
+            el.textContent = msg;
+            toastContainer.appendChild(el);
+            setTimeout(() => {
+                el.style.animation = 'toast-out 0.25s ease forwards';
+                setTimeout(() => el.remove(), 280);
+            }, duration);
+            return el;
+        }
+
+        // ── App Launcher ──────────────────────────────────────
+        // App config (mirrors server LAUNCHER_APPS)
+        const LAUNCHER_APPS = [
+            { id: 'gravity-on-the-go', icon: '🚀', label: 'Gravity\non the Go' },
+            { id: 'pdp-optimizer', icon: '📦', label: 'PDP\nOptimizer' },
+            { id: 'copy-studio', icon: '✍️', label: "Hill's Copy Studio" },
+            { id: 'compliance-checker', icon: '⚖️', label: 'Compliance\nChecker' },
+        ];
+
+        // Track launching state per app
+        const launchingApps = new Set();
+        // Track running state per app
+        let appStatus = {};
+
+        // Build cards once
+        function buildLauncherCards() {
+            launcherInner.innerHTML = LAUNCHER_APPS.map(app => `
+                <div class="app-card" id="card-${app.id}" onclick="launchApp('${app.id}')">
+                    <div class="running-dot" id="dot-${app.id}"></div>
+                    <div class="app-icon">${app.icon}</div>
+                    <div class="app-name">${app.label}</div>
+                </div>
+            `).join('');
+        }
+
+        function updateCardStates() {
+            LAUNCHER_APPS.forEach(app => {
+                const card = document.getElementById(`card-${app.id}`);
+                const dot = document.getElementById(`dot-${app.id}`);
+                if (!card || !dot) return;
+                const isLaunching = launchingApps.has(app.id);
+                const isRunning = appStatus[app.id]?.running;
+
+                card.className = `app-card${isLaunching ? ' launching' : isRunning ? ' running' : ''}`;
+                dot.className = `running-dot${isLaunching ? ' launching' : isRunning ? ' on' : ''}`;
+            });
+        }
+
+        async function refreshAppStatus() {
+            try {
+                const res = await fetch('/app-status');
+                if (res.ok) {
+                    appStatus = await res.json();
+                    // If a launching app is now running, clear its launch state
+                    for (const id of [...launchingApps]) {
+                        if (appStatus[id]?.running) {
+                            launchingApps.delete(id);
+                            const appName = appStatus[id]?.name || id;
+                            showToast(`✅ ${appName} is ready!`, 'success', 4000);
+                        }
+                    }
+                    updateCardStates();
+                }
+            } catch (e) { /* server offline */ }
+        }
+
+        async function launchApp(appId) {
+            if (launchingApps.has(appId)) return; // already launching
+
+            const app = LAUNCHER_APPS.find(a => a.id === appId);
+            if (!app) return;
+
+            launchingApps.add(appId);
+            updateCardStates();
+            showToast(`Launching ${app.icon} ${app.label.replace('\n', ' ')}…`, '', 40000);
+
+            try {
+                const res = await fetch(`/launch/${appId}`, { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    launchingApps.delete(appId);
+                    showToast(`⚠️ Failed to launch ${app.label.replace('\n', ' ')}`, '', 4000);
+                    updateCardStates();
+                    return;
+                }
+                // Poll for port to become alive (every 3s, up to 40s)
+                let polls = 0;
+                const pollHandle = setInterval(async () => {
+                    await refreshAppStatus();
+                    polls++;
+                    if (!launchingApps.has(appId) || polls >= 13) {
+                        clearInterval(pollHandle);
+                        if (launchingApps.has(appId)) {
+                            // Timed out
+                            launchingApps.delete(appId);
+                            updateCardStates();
+                        }
+                    }
+                }, 3000);
+            } catch (e) {
+                launchingApps.delete(appId);
+                updateCardStates();
+                showToast('⚠️ Server error — is GOTG running?', '', 4000);
+            }
+        }
+
+        // Launcher drawer toggle
+        launcherToggle.addEventListener('click', () => {
+            const isOpen = launcherDrawer.classList.contains('open');
+            launcherDrawer.classList.toggle('open', !isOpen);
+            launcherToggle.classList.toggle('open', !isOpen);
+            if (!isOpen) refreshAppStatus(); // refresh on open
+        });
+
+        buildLauncherCards();
+        // Initial status fetch after a brief delay
+        setTimeout(refreshAppStatus, 800);
+        // Periodic refresh every 12s
+        setInterval(refreshAppStatus, 12000);
+
+        // ── Status Bar ─────────────────────────────────────────
+        function setStatus(state, label, url = '') {
+            statusDot.className = `status-dot ${state}`;
+            statusLabel.textContent = label;
+            statusUrl.textContent = url;
+        }
+
+        async function pollStatus() {
+            try {
+                const res = await fetch('/status');
+                if (res.ok) {
+                    const data = await res.json();
+                    const cascadeCount = data.cascades || 0;
+                    const uphours = Math.floor(data.uptime / 60);
+                    setStatus(
+                        'live',
+                        `${cascadeCount} chat window${cascadeCount !== 1 ? 's' : ''} connected`,
+                        `up ${uphours}m`
+                    );
+                }
+            } catch (e) { }
+        }
+
+        // ── Auto-grow textarea ─────────────────────────────────
+        messageInput.addEventListener('input', () => {
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 120) + 'px';
+        });
+
+        // ── WebSocket ─────────────────────────────────────────
         function connect() {
+            setStatus('searching', 'Connecting…');
             ws = new WebSocket(`ws://${location.host}`);
+
+            ws.onopen = () => {
+                setStatus('live', 'Connected');
+                pollStatus();
+                statusPollTimer = setInterval(pollStatus, 15000);
+            };
 
             ws.onmessage = (event) => {
                 const data = JSON.parse(event.data);
@@ -161,8 +820,6 @@
                 if (data.type === 'cascade_list') {
                     cascades = data.cascades;
                     renderTabs();
-
-                    // Auto-select first if none selected
                     if (!currentCascadeId && cascades.length > 0) {
                         selectCascade(cascades[0].id);
                     }
@@ -175,21 +832,32 @@
                 }
             };
 
-            ws.onclose = () => setTimeout(connect, 2000);
+            ws.onclose = () => {
+                clearInterval(statusPollTimer);
+                setStatus('offline', 'Disconnected — retrying…');
+                cascades = [];
+                renderTabs();
+                reconnectTimer = setTimeout(connect, 2500);
+            };
+
+            ws.onerror = () => {
+                ws.close();
+            };
         }
 
+        // ── Tabs ─────────────────────────────────────────────
         function renderTabs() {
+            if (cascades.length === 0) {
+                tabsContainer.innerHTML = '<div class="cascade-tab" style="opacity:0.4">No chats detected</div>';
+                return;
+            }
             tabsContainer.innerHTML = cascades.map(c => `
-                <div class="cascade-tab ${c.id === currentCascadeId ? 'active' : ''} ${c.active ? 'active-window' : ''}" 
+                <div class="cascade-tab ${c.id === currentCascadeId ? 'active' : ''} ${c.active ? 'active-window' : ''}"
                      onclick="selectCascade('${c.id}')">
                     <div class="status"></div>
                     ${c.title || 'Untitled'}
                 </div>
             `).join('');
-
-            if (cascades.length === 0) {
-                tabsContainer.innerHTML = '<div class="cascade-tab">No chats found</div>';
-            }
         }
 
         function selectCascade(id) {
@@ -198,45 +866,20 @@
             loadCascade(id);
         }
 
+        // ── Content Loading ───────────────────────────────────
         async function loadCascade(id) {
+            // Show content immediately — don't block on CSS fetch
+            updateContentOnly(id);
+
+            // Fetch VS Code CSS in background (needed for layout/icon sizing)
+            // Our dark-mode overrides (in static <style> block after cascade-style) always win
             try {
-                // 1. Fetch Styles (Once)
                 const styleRes = await fetch(`/styles/${id}`);
                 if (styleRes.ok) {
-                    const styleData = await styleRes.json();
-                    document.getElementById('cascade-style').textContent = `
-                        ${styleData.css}
-                        #cascade { 
-                            background: transparent !important; 
-                            color: white !important; 
-                        }
-                        #cascade .prose {
-                            --tw-prose-body: #e5e7eb !important;
-                            --tw-prose-headings: #f3f4f6 !important;
-                            --tw-prose-lead: #e5e7eb !important;
-                            --tw-prose-links: #60a5fa !important;
-                            --tw-prose-bold: #f3f4f6 !important;
-                            --tw-prose-counters: #9ca3af !important;
-                            --tw-prose-bullets: #d1d5db !important;
-                            --tw-prose-hr: #374151 !important;
-                            --tw-prose-quotes: #f3f4f6 !important;
-                            --tw-prose-quote-borders: #374151 !important;
-                            --tw-prose-captions: #9ca3af !important;
-                            --tw-prose-code: #f3f4f6 !important;
-                            --tw-prose-pre-code: #e5e7eb !important;
-                            --tw-prose-pre-bg: #1f2937 !important;
-                            --tw-prose-th-borders: #374151 !important;
-                            --tw-prose-td-borders: #374151 !important;
-                            color: #e5e7eb !important; /* Force color explicitly too */
-                        }
-                        /* Ensure code blocks are readable */
-                        pre, code { background: #111 !important; color: #ddd !important; }
-                    `;
+                    const data = await styleRes.json();
+                    document.getElementById('cascade-style').textContent = data.css;
                 }
-
-                // 2. Fetch Content
-                await updateContentOnly(id);
-            } catch (e) { console.error(e); }
+            } catch (e) { /* non-fatal — layout may look rough but colors/content still work */ }
         }
 
         async function updateContentOnly(id) {
@@ -245,24 +888,21 @@
                 if (!res.ok) throw new Error('Failed');
                 const data = await res.json();
 
-                // Preserve Scroll
-                const isAtBottom = chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 50;
-
-                document.body.style.backgroundColor = data.bodyBg || '#1a1a1a';
+                const isAtBottom = chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 80;
+                document.body.style.backgroundColor = data.bodyBg || '#111';
                 chatContent.innerHTML = data.html;
-                // No inner style block needed anymore
 
                 if (isAtBottom) chatContainer.scrollTop = chatContainer.scrollHeight;
             } catch (e) { }
         }
 
+        // ── Send ─────────────────────────────────────────────
         async function sendMessage() {
-            const input = document.getElementById('messageInput');
-            const text = input.value;
+            const text = messageInput.value.trim();
             if (!text || !currentCascadeId) return;
 
-            // Clear immediately to feel responsive
-            input.value = '';
+            messageInput.value = '';
+            messageInput.style.height = '44px';
 
             try {
                 await fetch(`/send/${currentCascadeId}`, {
@@ -270,23 +910,123 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ message: text })
                 });
-                updateContentOnly(currentCascadeId); // Immediate refresh try
+                setTimeout(() => updateContentOnly(currentCascadeId), 500);
             } catch (e) {
-                console.error("Send failed", e);
-                input.value = text; // Restore on fail
-                alert("Failed to send message: " + e.message);
+                console.error('Send failed', e);
+                messageInput.value = text;
             }
         }
 
-        document.getElementById('sendBtn').onclick = sendMessage;
+        document.getElementById('sendBtn').addEventListener('click', sendMessage);
 
-        document.getElementById('messageInput').addEventListener('keydown', (e) => {
+        messageInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 sendMessage();
             }
         });
 
+        // ── Copy Link button ──────────────────────────────────
+        document.getElementById('copyLinkBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('copyLinkBtn');
+            try {
+                const res = await fetch('/status');
+                const data = await res.json();
+                const url = data.phoneUrl || window.location.href;
+                await navigator.clipboard.writeText(url);
+                const original = btn.textContent;
+                btn.textContent = '✅ Copied!';
+                setTimeout(() => { btn.textContent = original; }, 2000);
+            } catch (e) {
+                btn.textContent = '⚠️ Failed';
+                setTimeout(() => { btn.textContent = '📱 Copy Link'; }, 2000);
+            }
+        });
+
+        // ── Chats Drawer ──────────────────────────────────────
+        const chatsDrawer = document.getElementById('chatsDrawer');
+        const chatsToggle = document.getElementById('chatsToggle');
+        const chatsInner = document.getElementById('chatsInner');
+        let chatsOpen = false;
+        let workspacesLoaded = false;
+
+        chatsToggle.addEventListener('click', () => {
+            chatsOpen = !chatsOpen;
+            chatsDrawer.classList.toggle('open', chatsOpen);
+            chatsToggle.querySelector('.chevron').textContent = chatsOpen ? '▲' : '▼';
+            // Close apps drawer if open
+            document.getElementById('launcherDrawer').classList.remove('open');
+            document.querySelector('#launcherToggle .chevron').textContent = '▼';
+            if (chatsOpen && !workspacesLoaded) loadWorkspaces();
+        });
+
+        async function loadWorkspaces() {
+            chatsInner.innerHTML = '<div style="color:#666;font-size:13px;padding:8px 0;">Loading…</div>';
+            try {
+                const res = await fetch('/workspaces');
+                if (!res.ok) throw new Error('Failed');
+                const workspaces = await res.json();
+                workspacesLoaded = true;
+                if (!workspaces.length) {
+                    chatsInner.innerHTML = '<div style="color:#666;font-size:13px;padding:8px 0;">No recent workspaces found.</div>';
+                    return;
+                }
+                chatsInner.innerHTML = workspaces.map(ws => `
+                    <div class="workspace-card" onclick="openWorkspace('${ws.path.replace(/'/g, "\\'")}', this)">
+                        <div class="workspace-icon">📁</div>
+                        <div class="workspace-info">
+                            <div class="workspace-name">${ws.name}</div>
+                            <div class="workspace-path">${ws.path}</div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                chatsInner.innerHTML = '<div style="color:#f87171;font-size:13px;padding:8px 0;">Failed to load workspaces.</div>';
+            }
+        }
+
+        async function openWorkspace(path, cardEl) {
+            const orig = cardEl.querySelector('.workspace-name').textContent;
+            cardEl.querySelector('.workspace-name').textContent = 'Opening…';
+            try {
+                await fetch('/open-workspace', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path })
+                });
+                cardEl.querySelector('.workspace-name').textContent = '✅ ' + orig;
+                // Poll for new cascade appearing (up to 15s)
+                let attempts = 0;
+                const poll = setInterval(async () => {
+                    const r = await fetch('/cascades');
+                    const list = await r.json();
+                    if (list.length > cascades.length) {
+                        clearInterval(poll);
+                        // WebSocket will push cascade_list update automatically
+                    }
+                    if (++attempts > 15) clearInterval(poll);
+                }, 1000);
+                setTimeout(() => { cardEl.querySelector('.workspace-name').textContent = orig; }, 3000);
+            } catch (e) {
+                cardEl.querySelector('.workspace-name').textContent = '⚠️ ' + orig;
+                setTimeout(() => { cardEl.querySelector('.workspace-name').textContent = orig; }, 2000);
+            }
+        }
+
+        document.getElementById('newConversationBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('newConversationBtn');
+            btn.textContent = 'Opening…';
+            btn.disabled = true;
+            try {
+                await fetch('/new-conversation', { method: 'POST' });
+                btn.textContent = '✅ Opened!';
+            } catch (e) {
+                btn.textContent = '⚠️ Failed';
+            }
+            setTimeout(() => { btn.textContent = '➕ New Chat'; btn.disabled = false; }, 2500);
+        });
+
+        // ── Boot ─────────────────────────────────────────────
         connect();
     </script>
 </body>

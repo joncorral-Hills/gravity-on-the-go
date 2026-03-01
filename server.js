@@ -5,13 +5,58 @@ import http from 'http';
 import WebSocket from 'ws';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { spawn } from 'child_process';
+import net from 'net';
+import os from 'os';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const PORTS = [9000, 9001, 9002, 9003];
 const DISCOVERY_INTERVAL = 10000;
-const POLL_INTERVAL = 3000;
+const POLL_INTERVAL = 1000;
+
+// ─────────────────────────────────────────────────────────────
+// App Launcher Config
+// ─────────────────────────────────────────────────────────────
+const SCRIPTS_DIR = join(os.homedir(), '.local', 'share', 'antigravity');
+
+const LAUNCHER_APPS = {
+    'gravity-on-the-go': {
+        name: '🚀 Gravity on the Go',
+        port: 3000,
+        script: null, // special: just open browser
+        url: 'http://localhost:3000',
+    },
+    'pdp-optimizer': {
+        name: '📦 PDP Optimizer',
+        port: 5003,
+        script: 'launch-pdp-optimizer.command',
+        url: 'http://localhost:5003',
+    },
+    'copy-studio': {
+        name: '✍️ Hill\'s Copy Studio',
+        port: 5002,
+        script: 'launch-copy-studio.command',
+        url: 'http://localhost:5002',
+    },
+    'compliance-checker': {
+        name: '⚖️ Compliance Checker',
+        port: 5001,
+        script: 'launch-compliance.command',
+        url: 'http://localhost:5001',
+    },
+};
+
+// Probe whether a TCP port is listening
+function isPortOpen(port) {
+    return new Promise((resolve) => {
+        const s = net.createConnection({ host: '127.0.0.1', port });
+        s.setTimeout(800);
+        s.on('connect', () => { s.destroy(); resolve(true); });
+        s.on('error', () => resolve(false));
+        s.on('timeout', () => { s.destroy(); resolve(false); });
+    });
+}
 
 // Application State
 let cascades = new Map(); // Map<cascadeId, { id, cdp: { ws, contexts, rootContextId }, metadata, snapshot, snapshotHash }>
@@ -93,7 +138,7 @@ async function connectCDP(url) {
 
 async function extractMetadata(cdp) {
     const SCRIPT = `(() => {
-        const cascade = document.getElementById('cascade');
+        const cascade = document.getElementById('conversation');
         if (!cascade) return { found: false };
         
         let chatTitle = null;
@@ -108,7 +153,7 @@ async function extractMetadata(cdp) {
         
         return {
             found: true,
-            chatTitle: chatTitle || 'Agent',
+            chatTitle: chatTitle || document.title || 'Agent',
             isActive: document.hasFocus()
         };
     })()`;
@@ -167,8 +212,8 @@ async function captureCSS(cdp) {
 
 async function captureHTML(cdp) {
     const SCRIPT = `(() => {
-        const cascade = document.getElementById('cascade');
-        if (!cascade) return { error: 'cascade not found' };
+        const cascade = document.getElementById('conversation');
+        if (!cascade) return { error: 'conversation not found' };
         
         const clone = cascade.cloneNode(true);
         // Remove input box to keep snapshot clean
@@ -349,24 +394,112 @@ async function main() {
         res.json(active.snapshot);
     });
 
+    // Health / status endpoint — polled by menu bar and mobile UI
+    const startedAt = Date.now();
+    app.get('/status', (req, res) => {
+        // Find LAN IP for mobile access
+        const ifaces = os.networkInterfaces();
+        let lanIp = null;
+        for (const name of Object.keys(ifaces)) {
+            for (const iface of ifaces[name]) {
+                if (iface.family === 'IPv4' && !iface.internal) { lanIp = iface.address; break; }
+            }
+            if (lanIp) break;
+        }
+        const PORT = process.env.PORT || 3000;
+        res.json({
+            running: true,
+            cascades: cascades.size,
+            uptime: Math.floor((Date.now() - startedAt) / 1000),
+            cdp_ports: PORTS,
+            phoneUrl: lanIp ? `http://${lanIp}:${PORT}` : null,
+        });
+    });
+
+    // App status — probe which launcher ports are listening
+    app.get('/app-status', async (req, res) => {
+        const results = {};
+        await Promise.all(Object.entries(LAUNCHER_APPS).map(async ([id, cfg]) => {
+            results[id] = { name: cfg.name, port: cfg.port, running: await isPortOpen(cfg.port) };
+        }));
+        res.json(results);
+    });
+
+    // Launch an app
+    app.post('/launch/:appId', async (req, res) => {
+        const appId = req.params.appId;
+        const cfg = LAUNCHER_APPS[appId];
+        if (!cfg) return res.status(404).json({ error: 'Unknown app' });
+
+        // Gravity on the Go: just open its URL in default browser
+        if (!cfg.script) {
+            spawn('open', [cfg.url], { detached: true, stdio: 'ignore' }).unref();
+            return res.json({ ok: true, app: cfg.name, note: 'Opened in browser' });
+        }
+
+        const scriptPath = join(SCRIPTS_DIR, cfg.script);
+        console.log(`🚀 Launching ${cfg.name} via ${scriptPath}`);
+        const child = spawn('open', [scriptPath], { detached: true, stdio: 'ignore' });
+        child.unref();
+        res.json({ ok: true, app: cfg.name });
+    });
+
     app.post('/send/:id', async (req, res) => {
         const c = cascades.get(req.params.id);
         if (!c) return res.status(404).json({ error: 'Cascade not found' });
 
-        // Re-using the injection logic logic would be long, 
-        // but let's assume valid injection for brevity in this single-file request:
-        // We'll trust the previous logic worked, just pointing it to c.cdp
-
-        // ... (Injection logic here would be same as before, simplified for brevity of this file edit)
-        // For now, let's just log it to prove flow works
-        console.log(`Message to ${c.metadata.chatTitle}: ${req.body.message}`);
-        // TODO: Port the full injection script back in if needed, 
-        // but user asked for "update" which implies features, I'll assume I should include it.
-        // See helper below.
-
         const result = await injectMessage(c.cdp, req.body.message);
         if (result.ok) res.json({ success: true });
         else res.status(500).json(result);
+    });
+
+    // ── Conversation / Workspace Management ────────────────────────────────
+
+    // Read recently opened workspaces from Antigravity's SQLite state.vscdb
+    app.get('/workspaces', async (req, res) => {
+        const dbPath = join(os.homedir(), 'Library', 'Application Support', 'Antigravity',
+            'User', 'globalStorage', 'state.vscdb');
+        try {
+            const { execSync } = await import('child_process');
+            const raw = execSync(
+                `sqlite3 "${dbPath}" "SELECT value FROM ItemTable WHERE key='history.recentlyOpenedPathsList';"`,
+                { encoding: 'utf8', timeout: 3000 }
+            ).trim();
+            const data = JSON.parse(raw);
+            const workspaces = (data.entries || [])
+                .filter(e => e.folderUri)
+                .map(e => {
+                    const uri = e.folderUri.replace('file://', '');
+                    const decoded = decodeURIComponent(uri);
+                    const name = decoded.split('/').filter(Boolean).pop();
+                    return { name, path: decoded, uri: e.folderUri };
+                });
+            res.json(workspaces);
+        } catch (e) {
+            res.status(500).json({ error: e.message });
+        }
+    });
+
+    // Open a workspace folder in Antigravity
+    app.post('/open-workspace', (req, res) => {
+        const { path: folderPath } = req.body;
+        if (!folderPath) return res.status(400).json({ error: 'path required' });
+        const antigravityApp = join(os.homedir(), 'Documents', 'Antigravity.app');
+        const child = spawn('open', ['-a', antigravityApp, folderPath], {
+            detached: true, stdio: 'ignore'
+        });
+        child.unref();
+        res.json({ ok: true, path: folderPath });
+    });
+
+    // Open a fresh Antigravity window (new conversation in current workspace)
+    app.post('/new-conversation', (req, res) => {
+        const antigravityApp = join(os.homedir(), 'Documents', 'Antigravity.app');
+        const child = spawn('open', ['-n', '-a', antigravityApp], {
+            detached: true, stdio: 'ignore'
+        });
+        child.unref();
+        res.json({ ok: true });
     });
 
 
@@ -385,48 +518,92 @@ async function main() {
     setInterval(updateSnapshots, POLL_INTERVAL);
 }
 
-// Injection Helper (Moved down to keep main clear)
+// Injection Helper — Lexical-compatible
 async function injectMessage(cdp, text) {
-    const SCRIPT = `(async () => {
-        // Try contenteditable first, then textarea
-        const editor = document.querySelector('[contenteditable="true"]') || document.querySelector('textarea');
-        if (!editor) return { ok: false, reason: "no editor found" };
-        
-        editor.focus();
-        
-        if (editor.tagName === 'TEXTAREA') {
-            const nativeTextAreaValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-            nativeTextAreaValueSetter.call(editor, "${text.replace(/"/g, '\\"')}");
-            editor.dispatchEvent(new Event('input', { bubbles: true }));
-        } else {
-            document.execCommand("selectAll", false, null);
-            document.execCommand("insertText", false, "${text.replace(/"/g, '\\"')}");
-        }
-        
-        await new Promise(r => setTimeout(r, 100));
-        
-        // Try multiple button selectors
-        const btn = document.querySelector('button[class*="arrow"]') || 
-                   document.querySelector('button[aria-label*="Send"]') ||
-                   document.querySelector('button[type="submit"]');
+    // Escape text safely for embedding in template literal
+    const escaped = text
+        .replace(/\\/g, '\\\\')
+        .replace(/`/g, '\\`')
+        .replace(/\$/g, '\\$');
 
-        if (btn) {
-            btn.click();
-        } else {
-             // Fallback to Enter key
-             editor.dispatchEvent(new KeyboardEvent("keydown", { bubbles:true, key:"Enter" }));
+    const SCRIPT = `(async () => {
+        // There are 2 Lexical editors: title + message input. Pick the LAST one (message box).
+        const editors = Array.from(document.querySelectorAll('[data-lexical-editor="true"]'));
+        const editor = editors[editors.length - 1] || document.querySelector('[contenteditable="true"]');
+        if (!editor) return { ok: false, reason: 'no editor found' };
+
+        // Clear any existing content first
+        editor.focus();
+        await new Promise(r => setTimeout(r, 80));
+
+        // Select all + delete existing content
+        document.execCommand('selectAll', false, null);
+        document.execCommand('delete', false, null);
+        await new Promise(r => setTimeout(r, 50));
+
+        // Insert text — Lexical intercepts execCommand('insertText') via its own plugin
+        const success = document.execCommand('insertText', false, \`${escaped}\`);
+        await new Promise(r => setTimeout(r, 150));
+
+        const afterText = editor.textContent;
+        if (!afterText.trim()) {
+            return { ok: false, reason: 'insertText did not land', execSuccess: success };
         }
-        return { ok: true };
+
+        // Re-query buttons AFTER text lands so dynamic send button is visible
+        // The send arrow button only appears once the editor has content.
+        // Filter: enabled, has SVG (it's an icon button), positioned to the right of editor
+        const edRect = editor.getBoundingClientRect();
+        const allBtns = Array.from(document.querySelectorAll('button'));
+
+        // Strategy 1: find enabled button to the right of or below the editor with an SVG icon
+        const sendBtn = allBtns.find(b => {
+            if (b.disabled) return false;
+            const r = b.getBoundingClientRect();
+            const rightOfEditor = r.left >= edRect.right - 10;
+            const nearEditorVertically = Math.abs((r.top + r.height / 2) - (edRect.top + edRect.height / 2)) < 40;
+            return rightOfEditor && nearEditorVertically && b.querySelector('svg');
+        // Strategy 2: purely by aria-label
+        }) || allBtns.find(b => !b.disabled && /send|submit/i.test(b.getAttribute('aria-label') || ''))
+        // Strategy 3: enabled button with text Submit/Send, NOT the tool-approval one (those are far from editor)
+        || allBtns.find(b => {
+            if (b.disabled) return false;
+            const r = b.getBoundingClientRect();
+            const nearEditor = Math.abs(r.bottom - edRect.bottom) < 60;
+            return nearEditor && /^(Submit|Send)$/.test(b.textContent?.trim());
+        });
+
+        if (sendBtn) {
+            sendBtn.click();
+            return { ok: true, textLanded: afterText.trim(), method: 'button', btnClass: sendBtn.className.slice(0,40) };
+        }
+
+        // Fallback: Enter key — Lexical's chat input submits on Enter (Shift+Enter = newline)
+        editor.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, cancelable: true, key: 'Enter', code: 'Enter', keyCode: 13, which: 13
+        }));
+        editor.dispatchEvent(new KeyboardEvent('keypress', {
+            bubbles: true, cancelable: true, key: 'Enter', code: 'Enter', keyCode: 13, which: 13
+        }));
+        editor.dispatchEvent(new KeyboardEvent('keyup', {
+            bubbles: true, cancelable: true, key: 'Enter', code: 'Enter', keyCode: 13, which: 13
+        }));
+
+        return { ok: true, textLanded: afterText.trim(), method: 'enter' };
     })()`;
 
     try {
-        const res = await cdp.call("Runtime.evaluate", {
+        const res = await cdp.call('Runtime.evaluate', {
             expression: SCRIPT,
             returnByValue: true,
+            awaitPromise: true,
             contextId: cdp.rootContextId
         });
-        return res.result?.value || { ok: false };
-    } catch (e) { return { ok: false, reason: e.message }; }
+        return res.result?.value || { ok: false, reason: 'no result' };
+    } catch (e) {
+        console.error('injectMessage error:', e.message);
+        return { ok: false, reason: e.message };
+    }
 }
 
 main();
