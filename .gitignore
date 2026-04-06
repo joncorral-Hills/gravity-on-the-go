@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.venv/
+venv/
+dist/
+build/
+*.so
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ngrok binary
+ngrok
+
+# Logs
+*.log
+logs/

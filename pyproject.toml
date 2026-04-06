@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=40", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gchat_notify"
+version = "1.0.0"
+description = "Universal Google Chat notification library — progress, errors, completions, and two-way bot support"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+    "requests>=2.28",
+    "flask>=3.0",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+gchat-bot = "gchat_notify.bot:_cli_entrypoint"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["gchat_notify*"]
