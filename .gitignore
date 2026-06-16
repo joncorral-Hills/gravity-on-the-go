@@ -23,3 +23,8 @@ ngrok
 # Logs
 *.log
 logs/
+
+# Added by automation
+.env.*
+secrets/
+node_modules/
